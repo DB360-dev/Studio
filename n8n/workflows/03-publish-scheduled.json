@@ -1,0 +1,131 @@
+{
+  "name": "03 · Publish scheduled posts",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "minutes", "minutesInterval": 5 }] } },
+      "id": "poll",
+      "name": "Every 5 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-720, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/social_posts",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "status", "value": "eq.scheduled" },
+            { "name": "scheduled_for", "value": "=lte.{{ new Date().toISOString() }}" },
+            { "name": "select", "value": "id,platform,caption,hashtags,video_render_id,video_renders(bucket,path)" }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "due",
+      "name": "Posts that are due",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-500, 300]
+    },
+    {
+      "parameters": { "fieldToSplitOut": "data", "options": {} },
+      "id": "split",
+      "name": "One item per post",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [-280, 300]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            { "conditions": { "options": { "version": 2 }, "conditions": [{ "leftValue": "={{ $json.platform }}", "rightValue": "instagram", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" }, "outputKey": "instagram" },
+            { "conditions": { "options": { "version": 2 }, "conditions": [{ "leftValue": "={{ $json.platform }}", "rightValue": "tiktok", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" }, "outputKey": "tiktok" },
+            { "conditions": { "options": { "version": 2 }, "conditions": [{ "leftValue": "={{ $json.platform }}", "rightValue": "facebook", "operator": { "type": "string", "operation": "equals" } }], "combinator": "and" }, "outputKey": "facebook" }
+          ]
+        },
+        "options": { "fallbackOutput": "extra" }
+      },
+      "id": "route",
+      "name": "Route by platform",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [-60, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Instagram Reels: two-step publish via the Graph API.\n//   1) POST /{ig-user-id}/media  { media_type: 'REELS', video_url, caption }\n//   2) poll status_code until FINISHED\n//   3) POST /{ig-user-id}/media_publish { creation_id }\n// Store the long-lived token in n8n credentials, never in this app.\nreturn $input.all();"
+      },
+      "id": "ig",
+      "name": "Instagram Reels",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [200, 140]
+    },
+    {
+      "parameters": {
+        "jsCode": "// TikTok Content Posting API:\n//   1) POST /v2/post/publish/video/init/  (PULL_FROM_URL with a signed URL)\n//   2) poll /v2/post/publish/status/fetch/\nreturn $input.all();"
+      },
+      "id": "tt",
+      "name": "TikTok",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Facebook Pages video publish:\n//   POST /{page-id}/videos { file_url, description }\nreturn $input.all();"
+      },
+      "id": "fb",
+      "name": "Facebook",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [200, 460]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/functions/v1/n8n-callback",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "x-pipeline-secret", "value": "={{ $env.PIPELINE_SHARED_SECRET }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ event: 'post.published', postId: $json.id, externalId: $json.externalId }) }}",
+        "options": {}
+      },
+      "id": "callback",
+      "name": "Report back",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [460, 300]
+    }
+  ],
+  "connections": {
+    "Every 5 minutes": { "main": [[{ "node": "Posts that are due", "type": "main", "index": 0 }]] },
+    "Posts that are due": { "main": [[{ "node": "One item per post", "type": "main", "index": 0 }]] },
+    "One item per post": { "main": [[{ "node": "Route by platform", "type": "main", "index": 0 }]] },
+    "Route by platform": {
+      "main": [
+        [{ "node": "Instagram Reels", "type": "main", "index": 0 }],
+        [{ "node": "TikTok", "type": "main", "index": 0 }],
+        [{ "node": "Facebook", "type": "main", "index": 0 }]
+      ]
+    },
+    "Instagram Reels": { "main": [[{ "node": "Report back", "type": "main", "index": 0 }]] },
+    "TikTok": { "main": [[{ "node": "Report back", "type": "main", "index": 0 }]] },
+    "Facebook": { "main": [[{ "node": "Report back", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": [{ "name": "studio-pipeline" }]
+}

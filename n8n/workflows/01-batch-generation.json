@@ -1,0 +1,151 @@
+{
+  "name": "01 · Batch generation",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "batch-dispatch",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-dispatch",
+      "name": "Batch dispatched",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-720, 300],
+      "webhookId": "batch-dispatch"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "version": 2 },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.headers['x-pipeline-secret'] }}",
+              "rightValue": "={{ $env.PIPELINE_SHARED_SECRET }}",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "verify-secret",
+      "name": "Verify shared secret",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [-500, 300]
+    },
+    {
+      "parameters": { "respondWith": "text", "responseCode": 202, "responseBody": "accepted" },
+      "id": "respond-accepted",
+      "name": "Respond 202",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [-280, 200]
+    },
+    {
+      "parameters": { "respondWith": "text", "responseCode": 401, "responseBody": "unauthorised" },
+      "id": "respond-denied",
+      "name": "Respond 401",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [-280, 420]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/frames",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "batch_id", "value": "=eq.{{ $('Batch dispatched').item.json.body.batchId }}" },
+            { "name": "status", "value": "eq.queued" },
+            { "name": "select", "value": "id,frame_no" },
+            { "name": "order", "value": "frame_no.asc" }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fetch-frames",
+      "name": "Fetch queued frames",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-60, 200]
+    },
+    {
+      "parameters": { "fieldToSplitOut": "data", "options": {} },
+      "id": "split-frames",
+      "name": "One item per frame",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [160, 200]
+    },
+    {
+      "parameters": { "batchSize": 3, "options": { "reset": false } },
+      "id": "throttle",
+      "name": "Three at a time",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [380, 200],
+      "notes": "Keeps concurrency under the OpenRouter rate limit. Raise once you know your tier."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/functions/v1/generate-image",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-pipeline-secret", "value": "={{ $env.PIPELINE_SHARED_SECRET }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ frameId: $json.id }) }}",
+        "options": { "timeout": 180000, "response": { "response": { "neverError": true } } }
+      },
+      "id": "render-frame",
+      "name": "Render frame",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [600, 200],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "notes": "The edge function owns the OpenRouter call, storage upload and status write-back. n8n only paces and retries."
+    },
+    {
+      "parameters": { "amount": 2, "unit": "seconds" },
+      "id": "cooldown",
+      "name": "Cooldown",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [820, 200]
+    }
+  ],
+  "connections": {
+    "Batch dispatched": { "main": [[{ "node": "Verify shared secret", "type": "main", "index": 0 }]] },
+    "Verify shared secret": {
+      "main": [
+        [{ "node": "Respond 202", "type": "main", "index": 0 }],
+        [{ "node": "Respond 401", "type": "main", "index": 0 }]
+      ]
+    },
+    "Respond 202": { "main": [[{ "node": "Fetch queued frames", "type": "main", "index": 0 }]] },
+    "Fetch queued frames": { "main": [[{ "node": "One item per frame", "type": "main", "index": 0 }]] },
+    "One item per frame": { "main": [[{ "node": "Three at a time", "type": "main", "index": 0 }]] },
+    "Three at a time": { "main": [[], [{ "node": "Render frame", "type": "main", "index": 0 }]] },
+    "Render frame": { "main": [[{ "node": "Cooldown", "type": "main", "index": 0 }]] },
+    "Cooldown": { "main": [[{ "node": "Three at a time", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1", "saveDataErrorExecution": "all" },
+  "tags": [{ "name": "studio-pipeline" }]
+}

@@ -1,0 +1,111 @@
+{
+  "name": "02 · Video render",
+  "nodes": [
+    {
+      "parameters": { "rule": { "interval": [{ "field": "minutes", "minutesInterval": 2 }] } },
+      "id": "poll",
+      "name": "Every 2 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-720, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/video_renders",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            { "name": "status", "value": "eq.queued" },
+            { "name": "select", "value": "id,product_id,frame_ids,template,aspect_ratio,duration_s" },
+            { "name": "limit", "value": "3" }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "claim",
+      "name": "Claim queued renders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-500, 300]
+    },
+    {
+      "parameters": { "fieldToSplitOut": "data", "options": {} },
+      "id": "split",
+      "name": "One item per render",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [-280, 300]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/video_renders?id=eq.{{ $json.id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "apikey", "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Authorization", "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}" },
+            { "name": "Prefer", "value": "return=minimal" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: 'rendering' }) }}",
+        "options": {}
+      },
+      "id": "mark-rendering",
+      "name": "Mark as rendering",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-60, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Replace this node with your renderer of choice.\n// Options that fit this pipeline, in rising order of cost:\n//   1. Shotstack / Creatomate — JSON edit spec in, MP4 out. Simplest.\n//   2. ffmpeg on a worker — Ken Burns pan over each frame, crossfade between.\n//   3. An image-to-video model (Veo, Kling, Runway) for real motion.\n//\n// Whatever you pick, it must end by calling the n8n-callback edge function\n// with { event: 'render.ready', renderId, path, posterPath }.\n\nconst render = $input.first().json;\nreturn [{ json: { renderId: render.id, note: 'Wire your renderer here' } }];"
+      },
+      "id": "renderer",
+      "name": "Render video (wire this up)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [160, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/functions/v1/n8n-callback",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-pipeline-secret", "value": "={{ $env.PIPELINE_SHARED_SECRET }}" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ event: 'render.ready', renderId: $json.renderId, path: $json.path, posterPath: $json.posterPath }) }}",
+        "options": {}
+      },
+      "id": "callback",
+      "name": "Report back",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [380, 300]
+    }
+  ],
+  "connections": {
+    "Every 2 minutes": { "main": [[{ "node": "Claim queued renders", "type": "main", "index": 0 }]] },
+    "Claim queued renders": { "main": [[{ "node": "One item per render", "type": "main", "index": 0 }]] },
+    "One item per render": { "main": [[{ "node": "Mark as rendering", "type": "main", "index": 0 }]] },
+    "Mark as rendering": { "main": [[{ "node": "Render video (wire this up)", "type": "main", "index": 0 }]] },
+    "Render video (wire this up)": { "main": [[{ "node": "Report back", "type": "main", "index": 0 }]] }
+  },
+  "settings": { "executionOrder": "v1" },
+  "tags": [{ "name": "studio-pipeline" }]
+}

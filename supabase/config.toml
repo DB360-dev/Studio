@@ -1,0 +1,56 @@
+project_id = "studio-pipeline"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 17
+
+[db.pooler]
+enabled = false
+
+[realtime]
+enabled = true
+
+[studio]
+enabled = true
+port = 54323
+
+[inbucket]
+enabled = true
+port = 54324
+
+[storage]
+enabled = true
+file_size_limit = "500MiB"
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+# Signup stays ON here on purpose. The real gate is the handle_new_user()
+# trigger, which rejects anyone without a valid invite. Turning this off
+# would also block invited users.
+enable_signup = true
+
+[auth.email]
+enable_signup = true
+enable_confirmations = false   # studio tool; invite link is the verification
+
+# Edge functions. verify_jwt = false where the caller is n8n with a shared
+# secret rather than a signed-in user.
+[functions.dispatch-batch]
+verify_jwt = true
+
+[functions.generate-image]
+verify_jwt = false
+
+[functions.n8n-callback]
+verify_jwt = false
