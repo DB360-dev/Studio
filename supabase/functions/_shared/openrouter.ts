@@ -16,7 +16,7 @@ export async function generateImage(opts: {
   const key = Deno.env.get('OPENROUTER_API_KEY')
   if (!key) throw new Error('OPENROUTER_API_KEY is not set')
 
-  const model = opts.model ?? Deno.env.get('OPENROUTER_MODEL') ?? 'google/gemini-2.5-flash-image-preview'
+  const model = opts.model ?? Deno.env.get('OPENROUTER_MODEL') ?? 'google/gemini-2.5-flash-image'
   const started = Date.now()
 
   const content: unknown[] = [{ type: 'text', text: opts.prompt }]

@@ -113,7 +113,7 @@ export function NewBatchDialog({ productId, open, onClose }: {
 
         <Fieldset label="Model" hint="Served through OpenRouter">
           <Select value={model} onChange={(e) => setModel(e.target.value)}>
-            <option value="google/gemini-2.5-flash-image-preview">Gemini 2.5 Flash Image</option>
+            <option value="google/gemini-2.5-flash-image">Gemini 2.5 Flash Image</option>
             <option value="google/gemini-3-pro-image-preview">Gemini 3 Pro Image</option>
             <option value="openai/gpt-image-1">GPT Image 1</option>
             <option value="black-forest-labs/flux-1.1-pro">FLUX 1.1 Pro</option>

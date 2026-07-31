@@ -178,7 +178,7 @@ VITE_SUPABASE_ANON_KEY=your-anon-key
 
 ```
 OPENROUTER_API_KEY=sk-or-v1-...
-OPENROUTER_MODEL=google/gemini-2.5-flash-image-preview
+OPENROUTER_MODEL=google/gemini-2.5-flash-image
 N8N_WEBHOOK_BASE=https://n8n.your-domain.com/webhook
 N8N_SHARED_SECRET=<openssl rand -hex 32>
 SUPABASE_SERVICE_ROLE_KEY=your-service-role-key

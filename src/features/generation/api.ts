@@ -2,7 +2,7 @@ import { supabase, callFunction } from '@/lib/supabase'
 import { randomSeed } from '@/lib/utils'
 import type { Batch, Frame, Preset, PresetAxis, FrameWithContext } from '@/types/domain'
 
-export const DEFAULT_MODEL = 'google/gemini-2.5-flash-image-preview'
+export const DEFAULT_MODEL = 'google/gemini-2.5-flash-image'
 
 export async function listPresets() {
   const { data, error } = await supabase
